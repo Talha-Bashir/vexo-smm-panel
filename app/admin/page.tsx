@@ -15,7 +15,7 @@ type Tab =
   | "Users"
   | "Deposits"
   | "Orders"
-  | "Services"
+  | "Services" | "Providers"
   | "Subscriptions"
   | "Coupons"
   | "Withdrawals"
@@ -34,7 +34,7 @@ const tabs: Tab[] = [
   "Users",
   "Deposits",
   "Orders",
-  "Services",
+  "Services", "Providers",
   "Subscriptions",
   "Coupons",
   "Withdrawals",
@@ -226,7 +226,7 @@ export default function Admin() {
         if (sData.usd_to_pkr) setUsdToPkr(Number(sData.usd_to_pkr));
         fetchProviderBalances().catch(() => {});
       }
-      if (tab === "Withdrawals") setWithdrawals((await api("/api/admin/referrals")).withdrawals);
+      if (tab === "Providers") { const pData = await api("/api/admin/providers"); setProviders(pData.providers || []); fetchProviderBalances().catch(() => {}); } if (tab === "Withdrawals") setWithdrawals((await api("/api/admin/referrals")).withdrawals);
       if (tab === "Tickets") setTickets((await api("/api/admin/tickets")).tickets);
       if (tab === "Announcements") setAnn((await api("/api/admin/announcements")).announcements);
       if (tab === "Activity") setActivity((await api("/api/admin/activity")).activity);
@@ -250,7 +250,7 @@ export default function Admin() {
     if (p.users) list.push("Users");
     if (p.deposits) list.push("Deposits");
     if (p.orders) list.push("Orders");
-    if (p.services) list.push("Services");
+    if (p.services) list.push("Services"); if (p.services) list.push("Providers");
     if (p.subscriptions || p.services) list.push("Subscriptions");
     if (p.coupons || p.users) list.push("Coupons");
     if (p.withdrawals) list.push("Withdrawals");
@@ -817,7 +817,7 @@ export default function Admin() {
             onRefreshBalances={fetchProviderBalances}
           />
         )}
-        {tab === "Subscriptions" && (
+        {tab === "Providers" && (<ProvidersAdmin providers={providers} reload={load} api={api} syncProviders={syncProviders} syncingProviders={syncingProviders} syncMessage={syncMessage} balances={providerBalances} onRefreshBalances={fetchProviderBalances} busy={busy} setError={setError} />)} {tab === "Subscriptions" && (
           <SubscriptionsAdmin
             api={api}
             busy={busy}
@@ -8944,5 +8944,496 @@ function CouponsAdmin({
         )}
       </AdminModalPortal>
     </div>
+  );
+}
+
+function ProvidersAdmin({
+  providers,
+  reload,
+  api,
+  syncProviders,
+  syncingProviders,
+  syncMessage,
+  balances,
+  onRefreshBalances,
+  busy,
+  setError,
+}: {
+  providers: any[];
+  reload: () => Promise<void>;
+  api: (url: string, init?: RequestInit) => Promise<any>;
+  syncProviders: () => void;
+  syncingProviders: boolean;
+  syncMessage: string;
+  balances: any[];
+  onRefreshBalances: () => void;
+  busy: boolean;
+  setError: (v: string) => void;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<any | null>(null);
+  const [form, setForm] = useState({
+    name: "",
+    apiUrl: "",
+    apiKey: "",
+    currency: "USD",
+    priority: 1,
+  });
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [tested, setTested] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [rowTest, setRowTest] = useState<{ id: string; ok: boolean; message: string } | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const liveBalance = (p: any): number | null => {
+    const live = (balances || []).find((b: any) => b.id === p.id);
+    const raw = live?.balance ?? live?.balanceRaw ?? p.balanceUsd;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const openAdd = () => {
+    setEditing(null);
+    setForm({ name: "", apiUrl: "", apiKey: "", currency: "USD", priority: 1 });
+    setTestResult(null);
+    setTested(false);
+    setFormError("");
+    setShowForm(true);
+  };
+
+  const openEdit = (p: any) => {
+    setEditing(p);
+    setForm({
+      name: p.name || "",
+      apiUrl: p.apiUrl || "",
+      apiKey: "",
+      currency: p.currency || "USD",
+      priority: Number(p.priority || 1),
+    });
+    setTestResult(null);
+    setTested(true);
+    setFormError("");
+    setShowForm(true);
+  };
+
+  const postProviders = (body: any) =>
+    api("/api/admin/providers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  const handleTest = async () => {
+    if (!form.apiUrl.trim()) {
+      setTestResult({ ok: false, message: "Enter the provider API URL first." });
+      return;
+    }
+    if (!editing && !form.apiKey.trim()) {
+      setTestResult({ ok: false, message: "Enter the API key first." });
+      return;
+    }
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const body: any = { action: "test" };
+      if (editing) body.id = editing.id;
+      if (form.apiUrl.trim()) body.apiUrl = form.apiUrl.trim();
+      if (form.apiKey.trim()) body.apiKey = form.apiKey.trim();
+      const res = await postProviders(body);
+      setTestResult({
+        ok: true,
+        message: `Connection OK \u2014 balance: $${Number(res.balance).toFixed(2)} ${res.currency || ""}`.trim(),
+      });
+      setTested(true);
+    } catch (err) {
+      setTestResult({ ok: false, message: err instanceof Error ? err.message : "Connection test failed." });
+      setTested(false);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+    if (!form.name.trim()) {
+      setFormError("Provider name is required.");
+      return;
+    }
+    if (!form.apiUrl.trim().startsWith("https://")) {
+      setFormError("API URL must start with https://.");
+      return;
+    }
+    if (!editing) {
+      if (!form.apiKey.trim()) {
+        setFormError("API key is required.");
+        return;
+      }
+      if (!tested) {
+        setFormError("Please test the connection successfully before saving a new provider.");
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      if (editing) {
+        const body: any = {
+          action: "update",
+          id: editing.id,
+          name: form.name.trim(),
+          apiUrl: form.apiUrl.trim(),
+          currency: form.currency.trim() || "USD",
+          priority: Number(form.priority) || 1,
+        };
+        if (form.apiKey.trim()) body.apiKey = form.apiKey.trim();
+        await postProviders(body);
+      } else {
+        await postProviders({
+          action: "create",
+          name: form.name.trim(),
+          apiUrl: form.apiUrl.trim(),
+          apiKey: form.apiKey.trim(),
+          currency: form.currency.trim() || "USD",
+          priority: Number(form.priority) || 1,
+        });
+      }
+      setShowForm(false);
+      setEditing(null);
+      await reload();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to save provider.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggle = async (p: any) => {
+    setTogglingId(p.id);
+    try {
+      await postProviders({ action: "toggle", id: p.id, enabled: !p.enabled });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update provider.");
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleTestRow = async (p: any) => {
+    setTestingId(p.id);
+    setRowTest(null);
+    try {
+      const res = await postProviders({ action: "test", id: p.id });
+      setRowTest({
+        id: p.id,
+        ok: true,
+        message: `${p.name}: connection OK \u2014 balance $${Number(res.balance).toFixed(2)} ${res.currency || ""}`,
+      });
+    } catch (err) {
+      setRowTest({
+        id: p.id,
+        ok: false,
+        message: `${p.name}: ${err instanceof Error ? err.message : "Connection test failed."}`,
+      });
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const handleDelete = async (p: any) => {
+    if (!confirm(`Delete provider "${p.name}" permanently? This cannot be undone.`)) return;
+    setDeletingId(p.id);
+    try {
+      await postProviders({ action: "delete", id: p.id });
+      await reload();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete provider.";
+      setError(msg);
+      alert("Delete failed: " + msg);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <section className={card + " overflow-hidden"}>
+      <div className="flex flex-col gap-3 border-b border-white/10 p-5 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h2 className="text-xl font-black text-white flex items-center gap-2">
+            <span>🔌</span>
+            <span>Providers</span>
+          </h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Add, test, enable and manage upstream SMM provider APIs. API keys are never displayed.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncingProviders}
+            onClick={syncProviders}
+            className="rounded-xl bg-[#baff00] px-4 py-2 text-xs font-black text-[#07100f] hover:bg-[#d2ff5a] disabled:opacity-50"
+          >
+            ⚡ {syncingProviders ? "Syncing..." : "Sync Services"}
+          </button>
+          <button
+            type="button"
+            onClick={onRefreshBalances}
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-white/10"
+          >
+            ↻ Refresh Balances
+          </button>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="rounded-xl bg-[#baff00] px-4 py-2 text-xs font-black text-[#07100f] hover:bg-[#d2ff5a]"
+          >
+            ➕ Add Provider
+          </button>
+        </div>
+      </div>
+      {syncMessage && (
+        <div className="border-b border-[#baff00]/20 bg-[#baff00]/10 px-5 py-3 text-xs font-bold text-[#cfff62]">
+          {syncMessage}
+        </div>
+      )}
+      {rowTest && (
+        <div
+          className={`border-b px-5 py-3 text-xs font-bold ${
+            rowTest.ok
+              ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
+              : "border-red-500/20 bg-red-500/10 text-red-300"
+          }`}
+        >
+          {rowTest.message}
+        </div>
+      )}
+      <div className="overflow-x-auto">
+        <table className="min-w-[1000px] w-full text-left">
+          <thead className="bg-[#0b1418] text-xs uppercase text-slate-500">
+            <tr>
+              <th className="px-5 py-4">Name</th>
+              <th className="px-5 py-4">API URL</th>
+              <th className="px-5 py-4">Balance USD</th>
+              <th className="px-5 py-4">Services</th>
+              <th className="px-5 py-4">Priority</th>
+              <th className="px-5 py-4">Enabled</th>
+              <th className="px-5 py-4">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/5 text-xs">
+            {providers.map((p) => {
+              const bal = liveBalance(p);
+              return (
+                <tr key={p.id} className="hover:bg-white/[.02]">
+                  <td className="px-5 py-4">
+                    <b className="text-white">{p.name}</b>
+                    <p className="text-[11px] text-slate-500 font-mono">
+                      {p.id} • {p.currency || "USD"}
+                    </p>
+                  </td>
+                  <td className="px-5 py-4 max-w-[240px]">
+                    <span className="block truncate font-mono text-[11px] text-slate-300" title={p.apiUrl}>
+                      {p.apiUrl}
+                    </span>
+                  </td>
+                  <td className="px-5 py-4 font-mono font-bold text-white">
+                    {bal !== null ? `$${bal.toFixed(2)}` : "\u2014"}
+                  </td>
+                  <td className="px-5 py-4 font-mono">{Number(p.serviceCount || 0).toLocaleString()}</td>
+                  <td className="px-5 py-4 font-mono">{Number(p.priority || 1)}</td>
+                  <td className="px-5 py-4">
+                    <button
+                      type="button"
+                      disabled={togglingId === p.id}
+                      onClick={() => handleToggle(p)}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                        p.enabled ? "bg-[#baff00]" : "bg-slate-700"
+                      }`}
+                      title={p.enabled ? "Enabled \u2014 click to disable" : "Disabled \u2014 click to enable"}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#07100f] transition-transform ${
+                          p.enabled ? "translate-x-4" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={testingId === p.id}
+                        onClick={() => handleTestRow(p)}
+                        className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20"
+                      >
+                        {testingId === p.id ? "Testing..." : "Test"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(p)}
+                        className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20"
+                      >
+                        ✏️ Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === p.id}
+                        onClick={() => handleDelete(p)}
+                        className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
+                      >
+                        🗑️ Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!providers.length && <p className="p-10 text-center text-sm text-slate-500">No providers found.</p>}
+      </div>
+      <AdminModalPortal isOpen={showForm} onClose={() => setShowForm(false)} maxWidth="max-w-lg">
+        <div className="shrink-0 flex items-center justify-between border-b border-white/10 p-4 sm:p-5 bg-[#0d171a]">
+          <div>
+            <h3 className="font-black text-base text-white">
+              {editing ? `✏️ Edit Provider: ${editing.name}` : "➕ Add Provider"}
+            </h3>
+            <p className="text-xs text-slate-400">API keys are stored securely and never displayed.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowForm(false)}
+            className="text-slate-400 hover:text-white p-1 rounded-lg text-lg cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+        <form onSubmit={handleSave} className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Provider Name *
+            </label>
+            <input
+              type="text"
+              required
+              value={form.name}
+              onChange={(e) => {
+                setForm({ ...form, name: e.target.value });
+                setTested(false);
+                setTestResult(null);
+              }}
+              placeholder="e.g. Smooth SMM"
+              className="w-full h-10 rounded-xl border border-white/10 bg-[#0b1418] px-3.5 text-xs text-white outline-none focus:border-[#baff00]/50"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              API URL *
+            </label>
+            <input
+              type="url"
+              required
+              value={form.apiUrl}
+              onChange={(e) => {
+                setForm({ ...form, apiUrl: e.target.value });
+                setTested(false);
+                setTestResult(null);
+              }}
+              placeholder="https://example.com/api/v2"
+              className="w-full h-10 rounded-xl border border-white/10 bg-[#0b1418] px-3.5 text-xs text-white outline-none focus:border-[#baff00]/50"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              API Key {editing ? "" : "*"}
+            </label>
+            <input
+              type="password"
+              required={!editing}
+              value={form.apiKey}
+              onChange={(e) => {
+                setForm({ ...form, apiKey: e.target.value });
+                setTested(false);
+                setTestResult(null);
+              }}
+              placeholder={editing ? "Leave empty to keep current key" : "Enter the provider API key"}
+              autoComplete="off"
+              className="w-full h-10 rounded-xl border border-white/10 bg-[#0b1418] px-3.5 text-xs text-white outline-none focus:border-[#baff00]/50"
+            />
+            {editing && (
+              <p className="mt-1 text-[11px] text-slate-500">Leave empty to keep the current key.</p>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                Currency
+              </label>
+              <input
+                type="text"
+                value={form.currency}
+                onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                placeholder="USD"
+                className="w-full h-10 rounded-xl border border-white/10 bg-[#0b1418] px-3.5 text-xs text-white outline-none focus:border-[#baff00]/50"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                Priority
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={form.priority}
+                onChange={(e) => setForm({ ...form, priority: Number(e.target.value) || 1 })}
+                className="w-full h-10 rounded-xl border border-white/10 bg-[#0b1418] px-3.5 text-xs text-white outline-none focus:border-[#baff00]/50"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={testing}
+              onClick={handleTest}
+              className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              {testing ? "Testing..." : "🔌 Test Connection"}
+            </button>
+            {testResult && (
+              <p className={`text-xs font-bold ${testResult.ok ? "text-emerald-400" : "text-rose-400"}`}>
+                {testResult.message}
+              </p>
+            )}
+          </div>
+          {formError && (
+            <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300">
+              ⚠️ {formError}
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-white/10"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || busy}
+              className="rounded-xl bg-[#baff00] px-5 py-2.5 text-xs font-black text-[#07100f] hover:bg-[#d2ff5a] disabled:opacity-50"
+            >
+              {saving ? "Saving..." : editing ? "\u2713 Save Changes" : "\u2713 Save Provider"}
+            </button>
+          </div>
+        </form>
+      </AdminModalPortal>
+    </section>
   );
 }
