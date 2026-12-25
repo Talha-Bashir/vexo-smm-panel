@@ -880,15 +880,7 @@ function ProviderBalancesWidget({
   error: string | null;
   onRefresh: () => void;
 }) {
-  const defaultList = [
-    { id: "pak_smm", name: "PAK SMM Panels", url: "paksmmpanels.com" },
-    { id: "smooth_smm", name: "Smooth SMM", url: "smoothsmm.com" },
-    { id: "am_smm", name: "AM SMM Panel", url: "amsmmpanel.com" },
-    { id: "smmflare", name: "SMM Flare", url: "smmflare.com" },
-    { id: "rizvi_smm", name: "Rizvi SMM Panels", url: "rizvismmpanels.com" },
-    { id: "bulk_supplier", name: "Bulk Supplier", url: "bulksupplier.org" },
-    { id: "elevatex_bot", name: "ElevateX Partner Gateway", url: "shop.elevatexbyzaid.com" },
-  ];
+  const fallbackMeta: Record<string, { name: string; url: string }> = { pak_smm: { name: "PAK SMM Panels", url: "paksmmpanels.com" }, smooth_smm: { name: "Smooth SMM", url: "smoothsmm.com" }, am_smm: { name: "AM SMM Panel", url: "amsmmpanel.com" }, smmflare: { name: "SMM Flare", url: "smmflare.com" }, rizvi_smm: { name: "Rizvi SMM Panels", url: "rizvismmpanels.com" }, bulk_supplier: { name: "Bulk Supplier", url: "bulksupplier.org" }, elevatex_bot: { name: "ElevateX Partner Gateway", url: "shop.elevatexbyzaid.com" } }; const defaultList = balances.length > 0 ? balances.map((b: any) => ({ id: b.id, name: b.name || fallbackMeta[b.id]?.name || b.id, url: fallbackMeta[b.id]?.url || "" })) : Object.keys(fallbackMeta).map((id: string) => ({ id, name: fallbackMeta[id].name, url: fallbackMeta[id].url }));
 
   const balanceMap = useMemo(() => {
     const map = new Map<string, any>();
@@ -916,7 +908,7 @@ function ProviderBalancesWidget({
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            Real-time balance monitoring across all 6 SMM providers with automated low-balance alerts.
+            Real-time balance monitoring across all {defaultList.length} providers with automated low-balance alerts.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -3451,18 +3443,10 @@ interface ServiceMatrixRowProps {
   savedRowId: string | null;
   onInlineSave: (updated: any) => void;
   onEditFullService: (s: any) => void;
-  onDeleteService: (s: any) => void;
+  onDeleteService: (s: any) => void; providers?: any[];
 }
 
-const ServiceMatrixRow = memo(function ServiceMatrixRow({
-  s,
-  usdToPkr,
-  savingRowId,
-  savedRowId,
-  onInlineSave,
-  onEditFullService,
-  onDeleteService,
-}: ServiceMatrixRowProps) {
+const ServiceMatrixRow = memo(function ServiceMatrixRow({ s, usdToPkr, savingRowId, savedRowId, onInlineSave, onEditFullService, onDeleteService, providers, }: ServiceMatrixRowProps) {
   const rates = s.provider_rates || {};
 
   // Local multiplier and retail price state to allow instant keystrokes without re-rendering the whole page
@@ -3487,7 +3471,7 @@ const ServiceMatrixRow = memo(function ServiceMatrixRow({
   // Determine lowest rate across all quotes
   let lowestProvId: string | null = null;
   let lowestRate = Infinity;
-  for (const pId of ["pak_smm", "smooth_smm", "am_smm", "smmflare", "pakistan_smm", "rizvi_smm", "bulk_supplier"]) {
+  for (const pId of Object.keys(rates)) {
     if (rates[pId] && typeof rates[pId].rateUsd === "number") {
       if (rates[pId].rateUsd < lowestRate) {
         lowestRate = rates[pId].rateUsd;
@@ -3586,12 +3570,7 @@ const ServiceMatrixRow = memo(function ServiceMatrixRow({
               }}
               className="rounded border border-white/10 bg-[#0b1418] px-2 py-1 text-[11px] text-white outline-none"
             >
-              <option value="pak_smm">PAK SMM</option>
-              <option value="smooth_smm">Smooth SMM</option>
-              <option value="am_smm">AM SMM</option>
-              <option value="smmflare">SMM Flare</option>
-              <option value="rizvi_smm">Rizvi SMM</option>
-              <option value="bulk_supplier">Bulk Supplier</option>
+              {providers.map((p: any) => (<option key={p.id} value={p.id}>{p.name}</option>))}
             </select>
           )}
         </div>
@@ -3607,145 +3586,7 @@ const ServiceMatrixRow = memo(function ServiceMatrixRow({
         </div>
       </td>
 
-      {/* PAK SMM Rate */}
-      <td className="px-4 py-3.5 font-mono">
-        {rates.pak_smm ? (
-          <div className="flex flex-col">
-            <span className={`text-slate-200 ${s.active_provider_id === "pak_smm" ? "font-bold text-white" : ""}`}>
-              ${Number(rates.pak_smm.rateUsd).toFixed(4)}
-            </span>
-            {lowestProvId === "pak_smm" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">
-                ★ CHEAPEST
-              </span>
-            )}
-            {s.active_provider_id === "pak_smm" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">
-                ACTIVE
-              </span>
-            )}
-          </div>
-        ) : (
-          <span className="text-slate-600">—</span>
-        )}
-      </td>
-
-      {/* Smooth SMM Rate */}
-      <td className="px-4 py-3.5 font-mono">
-        {rates.smooth_smm ? (
-          <div className="flex flex-col">
-            <span className={`text-slate-200 ${s.active_provider_id === "smooth_smm" ? "font-bold text-white" : ""}`}>
-              ${Number(rates.smooth_smm.rateUsd).toFixed(4)}
-            </span>
-            {lowestProvId === "smooth_smm" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">
-                ★ CHEAPEST
-              </span>
-            )}
-            {s.active_provider_id === "smooth_smm" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">
-                ACTIVE
-              </span>
-            )}
-          </div>
-        ) : (
-          <span className="text-slate-600">—</span>
-        )}
-      </td>
-
-      {/* AM SMM Rate */}
-      <td className="px-4 py-3.5 font-mono">
-        {rates.am_smm ? (
-          <div className="flex flex-col">
-            <span className={`text-slate-200 ${s.active_provider_id === "am_smm" ? "font-bold text-white" : ""}`}>
-              ${Number(rates.am_smm.rateUsd).toFixed(4)}
-            </span>
-            {lowestProvId === "am_smm" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">
-                ★ CHEAPEST
-              </span>
-            )}
-            {s.active_provider_id === "am_smm" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">
-                ACTIVE
-              </span>
-            )}
-          </div>
-        ) : (
-          <span className="text-slate-600">—</span>
-        )}
-      </td>
-
-      {/* SMM Flare Rate */}
-      <td className="px-4 py-3.5 font-mono">
-        {(rates.smmflare || rates.pakistan_smm) ? (
-          <div className="flex flex-col">
-            <span className={`text-slate-200 ${(s.active_provider_id === "smmflare" || s.active_provider_id === "pakistan_smm") ? "font-bold text-white" : ""}`}>
-              ${Number((rates.smmflare || rates.pakistan_smm).rateUsd).toFixed(4)}
-            </span>
-            {(lowestProvId === "smmflare" || lowestProvId === "pakistan_smm") && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">
-                ★ CHEAPEST
-              </span>
-            )}
-            {(s.active_provider_id === "smmflare" || s.active_provider_id === "pakistan_smm") && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">
-                ACTIVE
-              </span>
-            )}
-          </div>
-        ) : (
-          <span className="text-slate-600">—</span>
-        )}
-      </td>
-
-      {/* Rizvi SMM Rate */}
-      <td className="px-4 py-3.5 font-mono">
-        {rates.rizvi_smm ? (
-          <div className="flex flex-col">
-            <span className={`text-slate-200 ${s.active_provider_id === "rizvi_smm" ? "font-bold text-white" : ""}`}>
-              ${Number(rates.rizvi_smm.rateUsd).toFixed(4)}
-            </span>
-            {lowestProvId === "rizvi_smm" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">
-                ★ CHEAPEST
-              </span>
-            )}
-            {s.active_provider_id === "rizvi_smm" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">
-                ACTIVE
-              </span>
-            )}
-          </div>
-        ) : (
-          <span className="text-slate-600">—</span>
-        )}
-      </td>
-
-      {/* Bulk Supplier Rate */}
-      <td className="px-4 py-3.5 font-mono">
-        {rates.bulk_supplier ? (
-          <div className="flex flex-col">
-            <span className={`text-slate-200 ${s.active_provider_id === "bulk_supplier" ? "font-bold text-white" : ""}`}>
-              ${Number(rates.bulk_supplier.rateUsd).toFixed(4)}
-            </span>
-            {lowestProvId === "bulk_supplier" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">
-                ★ CHEAPEST
-              </span>
-            )}
-            {s.active_provider_id === "bulk_supplier" && (
-              <span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">
-                ACTIVE
-              </span>
-            )}
-          </div>
-        ) : (
-          <span className="text-slate-600">—</span>
-        )}
-      </td>
-
-      {/* Markup Multiplier */}
+      {providers.map((p: any) => { const q = p.id === "smmflare" ? (rates.smmflare || rates.pakistan_smm) : rates[p.id]; const isLowest = lowestProvId === p.id || (p.id === "smmflare" && lowestProvId === "pakistan_smm"); const isActive = s.active_provider_id === p.id || (p.id === "smmflare" && s.active_provider_id === "pakistan_smm"); return ( <td key={p.id} className="px-4 py-3.5 font-mono"> {q ? ( <div className="flex flex-col"> <span className={"text-slate-200 " + (isActive ? "font-bold text-white" : "")}>{"$"}{Number(q.rateUsd).toFixed(4)}</span> {isLowest && (<span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">★ CHEAPEST</span>)} {isActive && (<span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">ACTIVE</span>)} </div> ) : (<span className="text-slate-600">—</span>)} </td> ); })}{/* Markup Multiplier */}
       <td className="px-4 py-3.5">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1">
@@ -3989,7 +3830,7 @@ const MobileServiceCard = memo(function MobileServiceCard({
 
   let lowestProvId: string | null = null;
   let lowestRate = Infinity;
-  for (const pId of ["pak_smm", "smooth_smm", "am_smm", "smmflare", "pakistan_smm", "rizvi_smm", "bulk_supplier"]) {
+  for (const pId of Object.keys(rates)) {
     if (rates[pId] && typeof rates[pId].rateUsd === "number") {
       if (rates[pId].rateUsd < lowestRate) {
         lowestRate = rates[pId].rateUsd;
@@ -4388,66 +4229,7 @@ function Services({
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [services, editingFullService?.platform]);
 
-  const providerStats = useMemo(() => {
-    const list = [
-      { id: "pak_smm", name: "PAK SMM", short: "PAK SMM", color: "text-blue-400", border: "border-blue-500/30", badge: "bg-blue-500/20 text-blue-300", barBg: "bg-blue-500" },
-      { id: "smooth_smm", name: "Smooth SMM", short: "Smooth", color: "text-emerald-400", border: "border-emerald-500/30", badge: "bg-emerald-500/20 text-emerald-300", barBg: "bg-emerald-500" },
-      { id: "am_smm", name: "AM SMM", short: "AM SMM", color: "text-purple-400", border: "border-purple-500/30", badge: "bg-purple-500/20 text-purple-300", barBg: "bg-purple-500" },
-      { id: "smmflare", name: "SMM Flare", short: "SMM Flare", color: "text-amber-400", border: "border-amber-500/30", badge: "bg-amber-500/20 text-amber-300", barBg: "bg-amber-500" },
-      { id: "rizvi_smm", name: "Rizvi SMM", short: "Rizvi", color: "text-rose-400", border: "border-rose-500/30", badge: "bg-rose-500/20 text-rose-300", barBg: "bg-rose-500" },
-      { id: "bulk_supplier", name: "Bulk Supplier", short: "Bulk", color: "text-cyan-400", border: "border-cyan-500/30", badge: "bg-cyan-500/20 text-cyan-300", barBg: "bg-cyan-500" },
-    ];
-
-    const totalServices = services.length || 1;
-    const counts: Record<string, { activeCount: number; cheapestCount: number; quotesCount: number }> = {
-      pak_smm: { activeCount: 0, cheapestCount: 0, quotesCount: 0 },
-      smooth_smm: { activeCount: 0, cheapestCount: 0, quotesCount: 0 },
-      am_smm: { activeCount: 0, cheapestCount: 0, quotesCount: 0 },
-      smmflare: { activeCount: 0, cheapestCount: 0, quotesCount: 0 },
-      pakistan_smm: { activeCount: 0, cheapestCount: 0, quotesCount: 0 },
-      rizvi_smm: { activeCount: 0, cheapestCount: 0, quotesCount: 0 },
-      bulk_supplier: { activeCount: 0, cheapestCount: 0, quotesCount: 0 },
-    };
-
-    services.forEach((s) => {
-      // 1. Determine active provider
-      const activeId = s.active_provider_id || (s.auto_route !== false && s.fallback_queue?.[0]?.providerId) || "";
-      if (counts[activeId]) {
-        counts[activeId].activeCount++;
-      }
-
-      // 2. Determine quotes and cheapest provider
-      const rates = s.provider_rates || {};
-      let lowestPId: string | null = null;
-      let lowestRate = Infinity;
-
-      for (const p of list) {
-        if (rates[p.id] && typeof rates[p.id].rateUsd === "number") {
-          counts[p.id].quotesCount++;
-          if (rates[p.id].rateUsd < lowestRate) {
-            lowestRate = rates[p.id].rateUsd;
-            lowestPId = p.id;
-          }
-        }
-      }
-
-      if (lowestPId && counts[lowestPId]) {
-        counts[lowestPId].cheapestCount++;
-      }
-    });
-
-    return list.map((p) => {
-      const data = counts[p.id] || { activeCount: 0, cheapestCount: 0, quotesCount: 0 };
-      const pct = Math.round((data.activeCount / totalServices) * 1000) / 10;
-      return {
-        ...p,
-        activeCount: data.activeCount,
-        percent: pct,
-        cheapestCount: data.cheapestCount,
-        quotesCount: data.quotesCount,
-      };
-    });
-  }, [services]);
+  const providerStats = useMemo(() => { const colorSets = [ { color: "text-blue-400", border: "border-blue-500/30", badge: "bg-blue-500/20 text-blue-300", barBg: "bg-blue-500" }, { color: "text-emerald-400", border: "border-emerald-500/30", badge: "bg-emerald-500/20 text-emerald-300", barBg: "bg-emerald-500" }, { color: "text-purple-400", border: "border-purple-500/30", badge: "bg-purple-500/20 text-purple-300", barBg: "bg-purple-500" }, { color: "text-amber-400", border: "border-amber-500/30", badge: "bg-amber-500/20 text-amber-300", barBg: "bg-amber-500" }, { color: "text-rose-400", border: "border-rose-500/30", badge: "bg-rose-500/20 text-rose-300", barBg: "bg-rose-500" }, { color: "text-cyan-400", border: "border-cyan-500/30", badge: "bg-cyan-500/20 text-cyan-300", barBg: "bg-cyan-500" } ]; const list = providers.map((p: any, idx: number) => { const cs = colorSets[idx % colorSets.length]; const displayName = String(p.name || p.id); const short = displayName.replace(/ Panels?$/i, "").replace(/ Supplier$/i, ""); return { id: p.id, name: displayName, short, color: cs.color, border: cs.border, badge: cs.badge, barBg: cs.barBg }; }); const totalServices = services.length || 1; const counts: Record<string, { activeCount: number; cheapestCount: number; quotesCount: number }> = {}; const ensureCount = (id: string) => { if (id && !counts[id]) counts[id] = { activeCount: 0, cheapestCount: 0, quotesCount: 0 }; }; list.forEach((p) => ensureCount(p.id)); services.forEach((s) => { Object.keys(s.provider_rates || {}).forEach((pid: string) => ensureCount(pid)); if (s.active_provider_id) ensureCount(s.active_provider_id); if (s.auto_route !== false && s.fallback_queue?.[0]?.providerId) ensureCount(s.fallback_queue[0].providerId); }); services.forEach((s) => { const activeId = s.active_provider_id || (s.auto_route !== false && s.fallback_queue?.[0]?.providerId) || ""; if (counts[activeId]) { counts[activeId].activeCount++; } const rates = s.provider_rates || {}; let lowestPId: string | null = null; let lowestRate = Infinity; for (const p of list) { if (rates[p.id] && typeof rates[p.id].rateUsd === "number") { counts[p.id].quotesCount++; if (rates[p.id].rateUsd < lowestRate) { lowestRate = rates[p.id].rateUsd; lowestPId = p.id; } } } if (lowestPId && counts[lowestPId]) { counts[lowestPId].cheapestCount++; } }); return list.map((p) => { const data = counts[p.id] || { activeCount: 0, cheapestCount: 0, quotesCount: 0 }; const pct = Math.round((data.activeCount / totalServices) * 1000) / 10; return { ...p, activeCount: data.activeCount, percent: pct, cheapestCount: data.cheapestCount, quotesCount: data.quotesCount, }; }); }, [services, providers]);
 
   const platforms = useMemo(() => {
     const set = new Set<string>();
@@ -4752,7 +4534,7 @@ function Services({
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              Live price synchronization across PAK SMM, Smooth SMM, AM SMM, SMM Flare, Rizvi SMM &amp; Bulk Supplier. Upstream rates are native <strong className="text-slate-200">USD ($)</strong>, dynamically converted to <strong className="text-[#baff00]">PKR (₨)</strong>.
+              Live price synchronization across {providers.map((p: any) => p.name).join(", ")}. Upstream rates are native <strong className="text-slate-200">USD ($)</strong>, dynamically converted to <strong className="text-[#baff00]">PKR (₨)</strong>.
             </p>
           </div>
 
@@ -4985,7 +4767,7 @@ function Services({
                 savedRowId={savedRowId}
                 onInlineSave={handleInlineSave}
                 onEditFullService={handleEditFullService}
-                onDeleteService={handleDeleteService}
+                onDeleteService={handleDeleteService} providers={providers}
               />
             ))}
             {!filtered.length && (
@@ -5014,12 +4796,7 @@ function Services({
                   <th className="px-4 py-3.5">Service &amp; Platform</th>
                   <th className="px-4 py-3.5">Routing Mode</th>
                   <th className="px-4 py-3.5">Active Base ($ USD)</th>
-                  <th className="px-4 py-3.5">PAK SMM ($)</th>
-                  <th className="px-4 py-3.5">Smooth SMM ($)</th>
-                  <th className="px-4 py-3.5">AM SMM ($)</th>
-                  <th className="px-4 py-3.5">SMM Flare ($)</th>
-                  <th className="px-4 py-3.5">Rizvi SMM ($)</th>
-                  <th className="px-4 py-3.5">Bulk Supplier ($)</th>
+                  {providers.map((p: any) => (<th key={p.id} className="px-4 py-3.5">{p.name} ($)</th>))}
                   <th className="px-4 py-3.5">Markup Multiplier</th>
                   <th className="px-4 py-3.5">Retail Price ($ USD)</th>
                   <th className="px-4 py-3.5">Retail Price (₨ PKR)</th>
@@ -5037,7 +4814,7 @@ function Services({
                     savedRowId={savedRowId}
                     onInlineSave={handleInlineSave}
                     onEditFullService={handleEditFullService}
-                    onDeleteService={handleDeleteService}
+                    onDeleteService={handleDeleteService} providers={providers}
                   />
                 ))}
               </tbody>
