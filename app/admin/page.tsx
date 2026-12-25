@@ -8991,7 +8991,7 @@ function ProvidersAdmin({
 
   const liveBalance = (p: any): number | null => {
     const live = (balances || []).find((b: any) => b.id === p.id);
-    const raw = live?.balance ?? live?.balanceRaw ?? p.balanceUsd;
+    const raw = [live?.balance, live?.balanceRaw, p.balanceUsd].map((v) => Number(v)).find((n) => Number.isFinite(n));
     const n = Number(raw);
     return Number.isFinite(n) ? n : null;
   };
