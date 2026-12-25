@@ -156,14 +156,7 @@ export async function ensureProvidersSchema(): Promise<void> {
         await db.query(
           `INSERT INTO vexo_providers (id, name, api_url, api_key, currency, enabled)
            VALUES ($1, $2, $3, $4, $5, $6)
-           ON CONFLICT (id) DO UPDATE SET
-             name = EXCLUDED.name,
-             api_url = EXCLUDED.api_url,
-             api_key = CASE
-               WHEN EXCLUDED.api_key IS NOT NULL AND EXCLUDED.api_key <> ''
-               THEN EXCLUDED.api_key
-               ELSE vexo_providers.api_key
-             END`,
+           ON CONFLICT (id) DO NOTHING`,
           [p.id, p.name, p.apiUrl, p.apiKey, p.currency, p.enabled]
         );
       }
@@ -190,6 +183,7 @@ export async function getRegisteredProviders(): Promise<ProviderConfig[]> {
   return res.rows.map((row) => ({
     id: row.id,
     name: row.name,
+
     apiUrl: row.api_url,
     apiKey: row.api_key,
     currency: row.currency || "USD",
@@ -242,7 +236,7 @@ async function makeProviderRequest(provider: ProviderConfig, params: Record<stri
     if (err instanceof Error && err.name === "AbortError") {
       throw new Error(`${provider.name} request timed out after ${timeoutMs / 1000}s`);
     }
-    throw err;
+        throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -332,4 +326,60 @@ export async function submitProviderRefill(
 
   const refillId = data?.refill ? String(data.refill) : null;
   return { refillId, rawResponse: data };
+}
+// Test a provider connection by requesting its balance. This performs a
+// single live API call and never reads from or writes to the database, so
+// it is safe to use for credentials that are not stored yet.
+export async function testProviderConnection(
+  apiUrl: string,
+  apiKey: string
+): Promise<{ balance: number; currency: string }> {
+  const body = new URLSearchParams({ key: apiKey, action: "balance" });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(apiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "Mozilla/5.0",
+        Accept: "application/json",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+      body: body.toString(),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let data: any;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error("Provider returned an invalid (non-JSON) response");
+    }
+    if (res.status === 403) {
+      throw new Error("Provider rejected the API key (HTTP 403)");
+    }
+    if (!res.ok) {
+      throw new Error(`Provider returned HTTP ${res.status}: ${text.slice(0, 150)}`);
+    }
+    if (data?.error) {
+      throw new Error(String(data.error));
+    }
+    if (data?.balance === undefined || data?.balance === null) {
+      throw new Error("Provider did not return a balance");
+    }
+    const balance = Number(data.balance);
+    if (!Number.isFinite(balance)) {
+      throw new Error("Provider returned an invalid balance");
+    }
+    return { balance, currency: String(data.currency || "USD").toUpperCase() };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("Connection timed out after 15 seconds");
+    }
+    throw err instanceof Error ? err : new Error("Connection test failed");
+  } finally {
+    clearTimeout(timer);
+  }
 }
