@@ -3570,7 +3570,7 @@ const ServiceMatrixRow = memo(function ServiceMatrixRow({ s, usdToPkr, savingRow
               }}
               className="rounded border border-white/10 bg-[#0b1418] px-2 py-1 text-[11px] text-white outline-none"
             >
-              {providers.map((p: any) => (<option key={p.id} value={p.id}>{p.name}</option>))}
+              {(providers || []).map((p: any) => (<option key={p.id} value={p.id}>{p.name}</option>))}
             </select>
           )}
         </div>
@@ -3586,7 +3586,7 @@ const ServiceMatrixRow = memo(function ServiceMatrixRow({ s, usdToPkr, savingRow
         </div>
       </td>
 
-      {providers.map((p: any) => { const q = p.id === "smmflare" ? (rates.smmflare || rates.pakistan_smm) : rates[p.id]; const isLowest = lowestProvId === p.id || (p.id === "smmflare" && lowestProvId === "pakistan_smm"); const isActive = s.active_provider_id === p.id || (p.id === "smmflare" && s.active_provider_id === "pakistan_smm"); return ( <td key={p.id} className="px-4 py-3.5 font-mono"> {q ? ( <div className="flex flex-col"> <span className={"text-slate-200 " + (isActive ? "font-bold text-white" : "")}>{"$"}{Number(q.rateUsd).toFixed(4)}</span> {isLowest && (<span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">★ CHEAPEST</span>)} {isActive && (<span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">ACTIVE</span>)} </div> ) : (<span className="text-slate-600">—</span>)} </td> ); })}{/* Markup Multiplier */}
+      {(providers || []).map((p: any) => { const q = p.id === "smmflare" ? (rates.smmflare || rates.pakistan_smm) : rates[p.id]; const isLowest = lowestProvId === p.id || (p.id === "smmflare" && lowestProvId === "pakistan_smm"); const isActive = s.active_provider_id === p.id || (p.id === "smmflare" && s.active_provider_id === "pakistan_smm"); return ( <td key={p.id} className="px-4 py-3.5 font-mono"> {q ? ( <div className="flex flex-col"> <span className={"text-slate-200 " + (isActive ? "font-bold text-white" : "")}>{"$"}{Number(q.rateUsd).toFixed(4)}</span> {isLowest && (<span className="mt-0.5 inline-flex items-center rounded bg-[#baff00]/20 px-1 py-0.5 text-[8px] font-black text-[#cfff62] shadow-[0_0_8px_rgba(186,255,0,0.3)]">★ CHEAPEST</span>)} {isActive && (<span className="mt-0.5 inline-flex items-center rounded bg-blue-500/20 px-1 py-0.5 text-[8px] font-bold text-blue-400">ACTIVE</span>)} </div> ) : (<span className="text-slate-600">—</span>)} </td> ); })}{/* Markup Multiplier */}
       <td className="px-4 py-3.5">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1">
