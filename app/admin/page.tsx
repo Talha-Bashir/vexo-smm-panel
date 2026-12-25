@@ -210,7 +210,7 @@ export default function Admin() {
         .catch(() => {});
 
       if (tab === "Dashboard") {
-        setStats((await api("/api/admin/overview")).stats);
+        setStats((await api("/api/admin/overview")).stats); api("/api/admin/providers").catch(() => ({ providers: [] })).then((pData) => setProviders(pData.providers || []));
         fetchProviderBalances().catch(() => {});
       }
       if (tab === "Users") setUsers((await api(`/api/admin/users?q=${encodeURIComponent(userQ)}`)).users);
@@ -747,8 +747,7 @@ export default function Admin() {
         {tab === "Dashboard" && (
           <Dashboard
             stats={stats}
-            setTab={setTab}
-            balances={providerBalances}
+            setTab={setTab} providers={providers} balances={providerBalances}
             balancesLoading={balancesLoading}
             balancesLastChecked={balancesLastChecked}
             balancesError={balancesError}
@@ -1023,9 +1022,7 @@ function ProviderBalancesWidget({
   );
 }
 
-function Dashboard({
-  stats,
-  setTab,
+function Dashboard({ stats, setTab, providers,
   balances,
   balancesLoading,
   balancesLastChecked,
@@ -1033,7 +1030,7 @@ function Dashboard({
   onRefreshBalances,
 }: {
   stats: any;
-  setTab: (t: Tab) => void;
+  setTab: (t: Tab) => void; providers: any[];
   balances: any[];
   balancesLoading: boolean;
   balancesLastChecked: string | null;
