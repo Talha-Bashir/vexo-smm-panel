@@ -284,7 +284,7 @@ export default function Admin() {
   async function syncProviders() {
     try {
       setSyncingProviders(true);
-      setSyncMessage("⚡ Contacting all 6 providers and running least-cost routing engine...");
+      setSyncMessage(`⚡ Contacting all ${providers.length} providers and running least-cost routing engine...`);
       const res = await api("/api/admin/providers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1148,7 +1148,7 @@ function Dashboard({
                 {Number(stats.completedOrders || 0).toLocaleString()} completed
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-400">Across 5 automated APIs</p>
+            <p className="mt-1 text-[11px] text-slate-400">Across {providers.length} automated APIs</p>
           </div>
         </div>
 
@@ -2836,7 +2836,7 @@ function Orders({
 
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-400 font-medium">
           <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Orders automatically update live from upstream API providers (Smooth SMM, Rizvi, Pak SMM)</span>
+          <span>Orders automatically update live from upstream API providers.</span>
         </div>
       </div>
 
@@ -3810,8 +3810,7 @@ const MobileServiceCard = memo(function MobileServiceCard({
   savedRowId,
   onInlineSave,
   onEditFullService,
-  onDeleteService,
-}: ServiceMatrixRowProps) {
+  onDeleteService, providers, }: ServiceMatrixRowProps) {
   const rates = s.provider_rates || {};
   const [expanded, setExpanded] = useState(false);
 
@@ -3849,15 +3848,7 @@ const MobileServiceCard = memo(function MobileServiceCard({
   const isSaving = savingRowId === sId;
   const isSaved = savedRowId === sId;
 
-  const providerNames: Record<string, string> = {
-    pak_smm: "PAK SMM",
-    smooth_smm: "Smooth SMM",
-    am_smm: "AM SMM",
-    smmflare: "SMM Flare",
-    pakistan_smm: "SMM Flare",
-    rizvi_smm: "Rizvi SMM",
-    bulk_supplier: "Bulk Supplier",
-  };
+  const providerNames: Record<string, string> = Object.fromEntries((providers || []).map((p: any) => [p.id, p.name || p.id]));
 
   const handlePkrSave = () => {
     const valPkr = Number(localRetailPkr !== "" ? localRetailPkr : retailPkr);
@@ -4018,13 +4009,13 @@ const MobileServiceCard = memo(function MobileServiceCard({
           onClick={() => setExpanded(!expanded)}
           className="w-full text-left flex items-center justify-between py-1 text-[10px] text-slate-400 hover:text-white transition"
         >
-          <span>Quotes from 6 upstream APIs:</span>
+          <span>Quotes from {(providers || []).length} upstream APIs:</span>
           <span className="text-[#baff00] font-bold">{expanded ? "Hide ▲" : "View Quotes ▼"}</span>
         </button>
 
         {expanded && (
           <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-lg border border-white/5 bg-[#07100f] p-2 text-[10px] animate-in fade-in duration-200">
-            {["pak_smm", "smooth_smm", "am_smm", "smmflare", "rizvi_smm", "bulk_supplier"].map((pId) => {
+            {(providers || []).map((p: any) => { const pId: string = p.id;
               const q = rates[pId] || (pId === "smmflare" ? rates["pakistan_smm"] : null);
               const isLowest = (lowestProvId === pId || (pId === "smmflare" && lowestProvId === "pakistan_smm"));
               const isActive = (s.active_provider_id === pId || (pId === "smmflare" && s.active_provider_id === "pakistan_smm"));
@@ -4601,7 +4592,7 @@ function Services({
                     <circle cx="12" cy="12" r="10" strokeWidth="4" className="opacity-25" />
                     <path d="M4 12a8 8 0 0 1 8-8" strokeWidth="4" className="opacity-75" />
                   </svg>
-                  Syncing 5 Providers...
+                  Syncing {providers.length} Providers...
                 </>
               ) : (
                 <>
@@ -4634,7 +4625,7 @@ function Services({
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Upstream Native Currency</p>
               <p className="font-mono text-sm font-black text-white">
-                USD ($) <span className="text-[11px] font-normal text-slate-400">via 5 SMM APIs</span>
+                USD ($) <span className="text-[11px] font-normal text-slate-400">via {providers.length} SMM APIs</span>
               </p>
             </div>
           </div>
@@ -4967,12 +4958,7 @@ function Services({
                     onChange={(e) => setNewServiceForm({ ...newServiceForm, active_provider_id: e.target.value })}
                     className="w-full h-10 rounded-xl border border-white/10 bg-[#0b1418] px-3 text-xs text-white outline-none focus:border-[#baff00]/50"
                   >
-                    <option value="pak_smm">PAK SMM Panels (paksmmpanels.com)</option>
-                    <option value="smooth_smm">Smooth SMM (smoothsmm.com)</option>
-                    <option value="am_smm">AM SMM Panel (amsmmpanel.com)</option>
-                    <option value="smmflare">SMM Flare (smmflare.com)</option>
-                    <option value="rizvi_smm">Rizvi SMM Panels (rizvismmpanels.com)</option>
-                    <option value="bulk_supplier">Bulk Supplier (bulksupplier.org)</option>
+                    {providers.map((p: any) => (<option key={p.id} value={p.id}>{p.name}{p.apiUrl ? " (" + p.apiUrl.replace(/^https?:\/\//, "").split("/")[0] + ")" : ""}</option>))}
                     <option value="manual">Manual / Direct Fulfillment</option>
                   </select>
                 </div>
@@ -5324,12 +5310,7 @@ function Services({
                     onChange={(e) => setEditingFullService({ ...editingFullService, active_provider_id: e.target.value, auto_route: false })}
                     className="w-full h-10 rounded-xl border border-white/10 bg-[#0b1418] px-3 text-xs text-white outline-none focus:border-[#baff00]/50"
                   >
-                    <option value="pak_smm">PAK SMM Panels (paksmmpanels.com)</option>
-                    <option value="smooth_smm">Smooth SMM (smoothsmm.com)</option>
-                    <option value="am_smm">AM SMM Panel (amsmmpanel.com)</option>
-                    <option value="smmflare">SMM Flare (smmflare.com)</option>
-                    <option value="rizvi_smm">Rizvi SMM Panels (rizvismmpanels.com)</option>
-                    <option value="bulk_supplier">Bulk Supplier (bulksupplier.org)</option>
+                    {providers.map((p: any) => (<option key={p.id} value={p.id}>{p.name}{p.apiUrl ? " (" + p.apiUrl.replace(/^https?:\/\//, "").split("/")[0] + ")" : ""}</option>))}
                     <option value="manual">Manual / Direct Fulfillment</option>
                   </select>
                 </div>
