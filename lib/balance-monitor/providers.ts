@@ -2,7 +2,7 @@ import dns from "node:dns";
 try {
   dns.setDefaultResultOrder("ipv4first");
 } catch {}
-import { getElevateXBalance } from "@/lib/elevatex-api";
+import { getElevateXBalance } from "@/lib/elevatex-api"; import { getRegisteredProviders } from "@/lib/providers";
 
 export interface ProviderBalanceCheckResult {
   id: string;
@@ -155,7 +155,7 @@ export async function checkAllProviderBalances(): Promise<ProviderBalanceCheckRe
     }
   })();
 
-  // 3. Execute all 6 concurrently with Promise.all
+  // 3. Execute all checks concurrently with Promise.all
   const results = await Promise.all([...smmPromises, elevatexPromise]);
   return results;
 }
