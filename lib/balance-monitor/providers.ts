@@ -20,46 +20,7 @@ interface SmmV2ProviderDefinition {
   apiKey: string;
 }
 
-function getSmmV2Providers(): SmmV2ProviderDefinition[] {
-  return [
-    {
-      id: process.env.PROVIDER_1_ID || "pak_smm",
-      name: process.env.PROVIDER_1_NAME || "PAK SMM Panels",
-      apiUrl: process.env.PROVIDER_1_URL || "https://paksmmpanels.com/api/v2",
-      apiKey: process.env.PROVIDER_1_KEY || "",
-    },
-    {
-      id: process.env.PROVIDER_2_ID || "smooth_smm",
-      name: process.env.PROVIDER_2_NAME || "Smooth SMM",
-      apiUrl: process.env.PROVIDER_2_URL || "https://smoothsmm.com/api/v2",
-      apiKey: process.env.PROVIDER_2_KEY || "",
-    },
-    {
-      id: process.env.PROVIDER_3_ID || "am_smm",
-      name: process.env.PROVIDER_3_NAME || "AM SMM Panel",
-      apiUrl: process.env.PROVIDER_3_URL || "https://amsmmpanel.com/api/v2",
-      apiKey: process.env.PROVIDER_3_KEY || "",
-    },
-    {
-      id: (process.env.PROVIDER_4_ID && process.env.PROVIDER_4_ID !== "pakistan_smm") ? process.env.PROVIDER_4_ID : "smmflare",
-      name: (process.env.PROVIDER_4_NAME && !process.env.PROVIDER_4_NAME.includes("Pakistan")) ? process.env.PROVIDER_4_NAME : "SMM Flare",
-      apiUrl: (process.env.PROVIDER_4_URL && !process.env.PROVIDER_4_URL.includes("pakistansmmpanel")) ? process.env.PROVIDER_4_URL : "https://smmflare.com/api/v2",
-      apiKey: (process.env.PROVIDER_4_KEY && !process.env.PROVIDER_4_URL?.includes("pakistansmmpanel") && process.env.PROVIDER_4_KEY.length > 10) ? process.env.PROVIDER_4_KEY : "1206e0791f26d2b6d0807feeb1a11f9a",
-    },
-    {
-      id: process.env.PROVIDER_5_ID || "rizvi_smm",
-      name: process.env.PROVIDER_5_NAME || "Rizvi SMM Panels",
-      apiUrl: process.env.PROVIDER_5_URL || process.env.RIZVI_API_URL || "https://rizvismmpanels.com/api/v2",
-      apiKey: process.env.PROVIDER_5_KEY || process.env.RIZVI_API_KEY || "",
-    },
-    {
-      id: process.env.PROVIDER_6_ID || "bulk_supplier",
-      name: process.env.PROVIDER_6_NAME || "Bulk Supplier",
-      apiUrl: process.env.PROVIDER_6_URL || "https://bulksupplier.org/api/v2",
-      apiKey: process.env.PROVIDER_6_KEY || "277ffd2b3a2e34fa733320185ccfe795",
-    },
-  ];
-}
+
 
 async function fetchSmmV2Balance(provider: SmmV2ProviderDefinition, timeoutMs = 12000): Promise<{ balance: number; currency: string }> {
   if (!provider.apiKey) {
@@ -142,14 +103,14 @@ async function fetchElevateXProviderBalance(): Promise<{ balance: number; curren
 }
 
 /**
- * Checks all 6 configured SMM providers concurrently and safely.
- * If any individual provider fails or times out, the other 5 providers complete without issue.
+ * Checks every enabled provider registered in the database concurrently and safely.
+ * If any individual provider fails or times out, the others complete without issue.
  */
 export async function checkAllProviderBalances(): Promise<ProviderBalanceCheckResult[]> {
-  const smmProviders = getSmmV2Providers();
+  const registeredProviders = await getRegisteredProviders(); const enabledProviders = registeredProviders.filter((provider) => provider.enabled);
 
-  // 1. Prepare checks for the 5 SMM v2 providers
-  const smmPromises = smmProviders.map(async (p): Promise<ProviderBalanceCheckResult> => {
+  // 1. Prepare checks for every enabled provider registered in the database
+  const smmPromises = enabledProviders.map(async (p): Promise<ProviderBalanceCheckResult> => {
     try {
       const res = await fetchSmmV2Balance(p);
       return {
@@ -170,7 +131,7 @@ export async function checkAllProviderBalances(): Promise<ProviderBalanceCheckRe
     }
   });
 
-  // 2. Prepare check for Provider 6: ElevateX Partner Gateway
+  // 2. Prepare check for the ElevateX Partner Gateway
   const elevatexPromise = (async (): Promise<ProviderBalanceCheckResult> => {
     const id = "elevatex_bot";
     const name = "ElevateX Partner Gateway";
