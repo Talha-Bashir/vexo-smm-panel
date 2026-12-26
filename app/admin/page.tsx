@@ -4124,7 +4124,7 @@ function Services({
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [bulkMult, setBulkMult] = useState("1.07");
   const [bulkLoading, setBulkLoading] = useState(false);
-  const [bulkStatusLoading, setBulkStatusLoading] = useState(false);
+  const [bulkStatusLoading, setBulkStatusLoading] = useState(false);   const [deleteDisabledArmed, setDeleteDisabledArmed] = useState(false);   const [deleteDisabledArmedAt, setDeleteDisabledArmedAt] = useState(0);   const [deleteDisabledBusy, setDeleteDisabledBusy] = useState(false);   const [deleteDisabledStatus, setDeleteDisabledStatus] = useState("");
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
   const [savedRowId, setSavedRowId] = useState<string | null>(null);
 
@@ -4298,7 +4298,7 @@ function Services({
     }
   }
 
-  async function handleBulkStatus(targetEnabled: boolean) {
+  async function handleDeleteAllDisabled() { if (deleteDisabledBusy) return; const disabledList = services.filter((s: any) => s.enabled === false); if (disabledList.length === 0) { setDeleteDisabledStatus("No disabled services to delete."); return; } if (!deleteDisabledArmed || Date.now() - deleteDisabledArmedAt > 30000) { setDeleteDisabledArmed(true); setDeleteDisabledArmedAt(Date.now()); setDeleteDisabledStatus(""); return; } setDeleteDisabledArmed(false); setDeleteDisabledBusy(true); setDeleteDisabledStatus("Checking past orders..."); let orderedIds = new Set<number>(); try { const ordersData: any = await api("/api/admin/orders"); if (ordersData && ordersData.success === false) throw new Error(ordersData.error || "Failed to load orders"); const ordersList: any[] = Array.isArray(ordersData) ? ordersData : (ordersData && Array.isArray(ordersData.orders) ? ordersData.orders : []); ordersList.forEach((o: any) => { if (o && o.serviceId != null) orderedIds.add(Number(o.serviceId)); }); } catch (e: any) { setDeleteDisabledBusy(false); setDeleteDisabledStatus("Could not load orders: " + (e && e.message ? e.message : "unknown error") + ". Nothing was deleted."); return; } const targets = disabledList.filter((s: any) => !orderedIds.has(Number(s.service || s.id))); const skipped = disabledList.filter((s: any) => orderedIds.has(Number(s.service || s.id))); const failed: { id: string; error: string }[] = []; let deletedCount = 0; for (let i = 0; i < targets.length; i++) { const sId = String(targets[i].service || targets[i].id); setDeleteDisabledStatus("Deleting " + (i + 1) + " / " + targets.length + " ..."); try { const res: any = await api("/api/admin/services?id=" + encodeURIComponent(sId), { method: "DELETE" }); if (res && res.success === false) throw new Error(res.error || "Delete failed"); deletedCount++; } catch (e: any) { failed.push({ id: sId, error: (e && e.message) || "Unknown error" }); } } setDeleteDisabledBusy(false); setDeleteDisabledStatus("Deleted " + deletedCount + " disabled service" + (deletedCount === 1 ? "" : "s") + ". Skipped " + skipped.length + " with past orders" + (skipped.length > 0 ? " (IDs: " + skipped.map((s: any) => String(s.service || s.id)).join(", ") + ")" : "") + ". Failed: " + failed.length + (failed.length > 0 ? " (IDs: " + failed.map((f) => f.id + " - " + f.error).join("; ") + ")" : "") + "."); await reload(); } async function handleBulkStatus(targetEnabled: boolean) {
     const count = filtered.length;
     if (count === 0) {
       alert("No services match the current filter.");
@@ -4575,8 +4575,7 @@ function Services({
               title="Disable all currently filtered services"
             >
               <span>✕</span>
-              <span>Disable All ({filtered.length})</span>
-            </button>
+              <span>Disable All ({filtered.length})</span></button><button type="button" disabled={deleteDisabledBusy || busy} onClick={handleDeleteAllDisabled} onBlur={() => setDeleteDisabledArmed(false)} className={deleteDisabledArmed ? "inline-flex items-center gap-1.5 rounded-xl border border-rose-500 bg-rose-600 px-3 py-2.5 text-xs font-bold text-white" : "inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition disabled:opacity-40"} title="Permanently delete all disabled services. Services with past orders are skipped."><span>🗑️</span><span>{deleteDisabledBusy ? deleteDisabledStatus || "Deleting..." : deleteDisabledArmed ? "Confirm delete of " + services.filter((s: any) => s.enabled === false).length + " disabled services?" : "Delete All Disabled (" + services.filter((s: any) => s.enabled === false).length + ")"}</span></button>
 
             <button
               disabled={syncingProviders}
@@ -4667,7 +4666,7 @@ function Services({
           </div>
         </div>
 
-        {syncMessage && (
+        {deleteDisabledStatus && (<div className="border-b border-rose-500/20 bg-rose-500/10 px-5 py-3 text-xs font-bold text-rose-200">{deleteDisabledStatus}</div>)}{syncMessage && (
           <div className="border-b border-[#baff00]/20 bg-[#baff00]/10 px-5 py-3 text-xs font-bold text-[#cfff62]">
             {syncMessage}
           </div>
