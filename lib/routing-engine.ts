@@ -341,7 +341,7 @@ export async function runLeastCostRouting(): Promise<number> {
   await ensureProvidersSchema();
 
   // 1. Fetch existing manual overrides and auto_route preferences from vexo_routed_services
-  const existingRouted = await db.query(
+  const deletedKeysRes = await db.query(`SELECT service_group_key FROM vexo_deleted_service_keys`); const deletedServiceKeys = new Set(deletedKeysRes.rows.map((row) => String(row.service_group_key))); const existingRouted = await db.query(
     `SELECT id, service_group_key, auto_route, active_provider_id, active_remote_service_id, rate_multiplier, custom_rate_pkr, popular, enabled
      FROM vexo_routed_services`
   );
@@ -390,7 +390,7 @@ export async function runLeastCostRouting(): Promise<number> {
   const routedItems: Array<Record<string, unknown>> = [];
 
   for (const [groupKey, quotes] of groups.entries()) {
-    if (quotes.length === 0) continue;
+    if (quotes.length === 0) continue; if (deletedServiceKeys.has(groupKey)) continue;
 
     // Determine platform
     const platform = detectPlatform(quotes[0].name, quotes[0].category || "");
