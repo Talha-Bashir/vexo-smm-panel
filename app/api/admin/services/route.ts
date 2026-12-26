@@ -543,7 +543,7 @@ export async function DELETE(req: Request) {
     const isNum = /^\d+$/.test(String(serviceId));
     const targetId = isNum ? Number(serviceId) : serviceId;
 
-    const delRes = await db.query(
+    await ensureProvidersSchema(); const serviceRowRes = await db.query(isNum ? `SELECT service_group_key, name FROM vexo_routed_services WHERE id = $1 LIMIT 1` : `SELECT service_group_key, name FROM vexo_routed_services WHERE service_group_key = $1 OR id::text = $1 LIMIT 1`, [targetId]); const serviceGroupKey = serviceRowRes.rows[0]?.service_group_key; if (serviceGroupKey) { try { await db.query(`INSERT INTO vexo_deleted_service_keys (service_group_key, service_name, deleted_by) VALUES ($1, $2, $3) ON CONFLICT (service_group_key) DO NOTHING`, [String(serviceGroupKey), serviceRowRes.rows[0]?.name != null ? String(serviceRowRes.rows[0].name) : null, Number(g.user!.id)]); } catch (blockErr) { return NextResponse.json({ success: false, error: blockErr instanceof Error ? blockErr.message : 'Unable to blocklist deleted service.' }, { status: 500 }); } } const delRes = await db.query(
       isNum
         ? `DELETE FROM vexo_routed_services WHERE id = $1 RETURNING id, name`
         : `DELETE FROM vexo_routed_services WHERE service_group_key = $1 OR id::text = $1 RETURNING id, name`,
