@@ -132,7 +132,7 @@ export async function ensureProvidersSchema(): Promise<void> {
 
         CREATE INDEX IF NOT EXISTS vexo_routed_services_platform_idx ON vexo_routed_services(platform);
         CREATE UNIQUE INDEX IF NOT EXISTS vexo_routed_services_group_uidx ON vexo_routed_services(service_group_key);
-        CREATE INDEX IF NOT EXISTS vexo_routed_services_enabled_idx ON vexo_routed_services(enabled);
+        CREATE INDEX IF NOT EXISTS vexo_routed_services_enabled_idx ON vexo_routed_services(enabled); CREATE TABLE IF NOT EXISTS vexo_deleted_service_keys ( service_group_key VARCHAR(255) PRIMARY KEY, service_name TEXT, deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), deleted_by INTEGER );
 
         ALTER TABLE vexo_provider_services ALTER COLUMN rate_usd TYPE NUMERIC(20,6);
         ALTER TABLE vexo_provider_services ALTER COLUMN min TYPE BIGINT;
