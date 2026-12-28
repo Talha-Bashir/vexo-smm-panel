@@ -144,7 +144,7 @@ export async function ensureProvidersSchema(): Promise<void> {
         ALTER TABLE vexo_routed_services ALTER COLUMN max TYPE BIGINT;
 
         ALTER TABLE vexo_provider_services ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';
-        ALTER TABLE vexo_routed_services ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';
+        ALTER TABLE vexo_routed_services ADD COLUMN IF NOT EXISTS description TEXT DEFAULT ''; ALTER TABLE vexo_provider_services ADD COLUMN IF NOT EXISTS avg_time_minutes NUMERIC(14,6); ALTER TABLE vexo_routed_services ADD COLUMN IF NOT EXISTS avg_time_minutes NUMERIC(14,6);
         ALTER TABLE vexo_routed_services ADD COLUMN IF NOT EXISTS custom_rate_pkr NUMERIC(20,6);
 
         ALTER TABLE vexo_orders ADD COLUMN IF NOT EXISTS provider_id VARCHAR(50);
@@ -258,6 +258,7 @@ export async function fetchProviderBalance(provider: ProviderConfig): Promise<{ 
   return { balance: rawBalance, currency };
 }
 
+export function parseAvgTimeMinutes(value: unknown): number | null { if (value == null) return null; if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? Math.round(value) : null; const text = String(value).trim().toLowerCase().replace(/,/g, ""); if (!text || /per\s*day|\/day|per\s*hour|\/hour|per\s*min/.test(text)) return null; const hoursAndMinutes = text.match(/^(\d+(?:\.\d+)?)\s*h(?:ou)?r?s?(?:\s+(\d+(?:\.\d+)?)\s*m(?:in(?:ute)?s?)?)?$/); if (hoursAndMinutes) return Math.round(Number(hoursAndMinutes[1]) * 60 + Number(hoursAndMinutes[2] || 0)); const minutesOnly = text.match(/^(\d+(?:\.\d+)?)\s*(?:m(?:in(?:ute)?s?)?|minutes?)$/); if (minutesOnly) return Math.round(Number(minutesOnly[1])); const plainNumber = text.match(/^\d+(?:\.\d+)?$/); if (plainNumber) return Math.round(Number(plainNumber[0])); return null; } 
 export async function fetchProviderServices(provider: ProviderConfig): Promise<Array<Record<string, unknown>>> {
   const data = await makeProviderRequest(provider, { action: "services" }, 30000);
   if (!Array.isArray(data)) {
