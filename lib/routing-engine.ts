@@ -2,7 +2,8 @@ import { db } from "@/lib/db";
 import {
   ensureProvidersSchema,
   fetchProviderBalance,
-  fetchProviderServices,
+  fetchProviderServices, 
+  parseAvgTimeMinutes,
   getRegisteredProviders,
   ProviderConfig,
 } from "@/lib/providers";
@@ -25,7 +26,8 @@ export interface ServiceQuote {
   refill: boolean;
   cancel: boolean;
   isGuaranteed: boolean;
-  description?: string;
+  description?: string; 
+  avgTimeMinutes?: number | null;
 }
 
 export function normalizeDashes(str: string): string {
@@ -244,7 +246,7 @@ export async function syncAllProvidersAndRoute(): Promise<SyncStats> {
       cancel: boolean;
       isGuaranteed: boolean;
       groupKey: string;
-      description?: string;
+      description?: string; avgTimeMinutes?: number | null;
     }> = [];
 
     for (const [providerId, rawServices] of providerServicesMap.entries()) {
@@ -262,7 +264,8 @@ export async function syncAllProvidersAndRoute(): Promise<SyncStats> {
         const rateUsd = Math.round(rawRate * 1000000) / 1000000;
         const min = Math.max(1, Math.min(Number(item.min || 1), 2000000000));
         const max = Math.max(min, Math.min(Number(item.max || 100000), 2147483647));
-        const description = sanitizeServiceDescription(String(item.desc || item.description || "").trim());
+        const description = sanitizeServiceDescription(String(item.desc || item.description || "").trim()); 
+        const avgTimeMinutes = parseAvgTimeMinutes(item.average_time ?? item.avg_time ?? item.averageTime ?? item.avgTime ?? item.average ?? item.estimated_time ?? item.est_time ?? item.est_speed ?? item.time);
         const rawRefill = Boolean(item.refill);
         const isDrop = isDropOrNoRefill(name, category, description);
         const refill = isDrop ? false : rawRefill;
@@ -285,7 +288,7 @@ export async function syncAllProvidersAndRoute(): Promise<SyncStats> {
           cancel,
           isGuaranteed,
           groupKey,
-          description,
+          description, avgTimeMinutes,
         });
       }
     }
@@ -297,13 +300,13 @@ export async function syncAllProvidersAndRoute(): Promise<SyncStats> {
       const params: unknown[] = [];
       let pIdx = 1;
       for (const r of batch) {
-        valClauses.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12})`);
-        params.push(r.providerId, r.remoteServiceId, r.name, r.type, r.category, r.rateUsd, r.min, r.max, r.refill, r.cancel, r.isGuaranteed, r.groupKey, r.description);
-        pIdx += 13;
+        valClauses.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12}, $${pIdx+13})`);
+        params.push(r.providerId, r.remoteServiceId, r.name, r.type, r.category, r.rateUsd, r.min, r.max, r.refill, r.cancel, r.isGuaranteed, r.groupKey, r.description, r.avgTimeMinutes);
+        pIdx += 14;
       }
       await client.query(
         `INSERT INTO vexo_provider_services
-         (provider_id, remote_service_id, name, type, category, rate_usd, min, max, refill, cancel, is_guaranteed, service_group_key, description)
+         (provider_id, remote_service_id, name, type, category, rate_usd, min, max, refill, cancel, is_guaranteed, service_group_key, description, avg_time_minutes)
          VALUES ${valClauses.join(", ")}
          ON CONFLICT (provider_id, remote_service_id) DO UPDATE SET
            name = EXCLUDED.name,
@@ -316,7 +319,7 @@ export async function syncAllProvidersAndRoute(): Promise<SyncStats> {
            cancel = EXCLUDED.cancel,
            is_guaranteed = EXCLUDED.is_guaranteed,
            service_group_key = EXCLUDED.service_group_key,
-           description = EXCLUDED.description,
+           description = EXCLUDED.description, avg_time_minutes = EXCLUDED.avg_time_minutes,
            updated_at = NOW()`,
         params
       );
@@ -354,7 +357,7 @@ export async function runLeastCostRouting(): Promise<number> {
   // 2. Fetch all raw services grouped by service_group_key
   const allServicesRes = await db.query(
     `SELECT ps.id, ps.provider_id, p.name as provider_name, ps.remote_service_id, ps.name, ps.type, ps.category,
-            ps.rate_usd, ps.min, ps.max, ps.refill, ps.cancel, ps.is_guaranteed, ps.service_group_key, ps.description
+            ps.rate_usd, ps.min, ps.max, ps.refill, ps.cancel, ps.is_guaranteed, ps.service_group_key, ps.description, ps.avg_time_minutes
      FROM vexo_provider_services ps
      JOIN vexo_providers p ON p.id = ps.provider_id
      WHERE p.enabled = true AND ps.rate_usd > 0
@@ -379,7 +382,8 @@ export async function runLeastCostRouting(): Promise<number> {
       refill: Boolean(row.refill),
       cancel: Boolean(row.cancel),
       isGuaranteed: Boolean(row.is_guaranteed),
-      description: String(row.description || "").trim(),
+      description: String(row.description || "").trim(), 
+      avgTimeMinutes: row.avg_time_minutes != null ? Number(row.avg_time_minutes) : null,
     };
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(quote);
@@ -532,7 +536,7 @@ export async function runLeastCostRouting(): Promise<number> {
       enabled,
       popular,
       fallbackQueue,
-      providerRatesObj,
+      providerRatesObj, avgTimeMinutes: selectedQuote.avgTimeMinutes ?? null,
       description:
         sanitizeServiceDescription(String(selectedQuote.description || "").trim()) ||
         generateServiceDescription({
@@ -555,7 +559,7 @@ export async function runLeastCostRouting(): Promise<number> {
     const params: unknown[] = [];
     let pIdx = 1;
     for (const r of chunk) {
-      valClauses.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12}, $${pIdx+13}, $${pIdx+14}, $${pIdx+15}, $${pIdx+16}, $${pIdx+17}, $${pIdx+18}, $${pIdx+19}, $${pIdx+20})`);
+      valClauses.push(`($${pIdx}, $${pIdx+1}, $${pIdx+2}, $${pIdx+3}, $${pIdx+4}, $${pIdx+5}, $${pIdx+6}, $${pIdx+7}, $${pIdx+8}, $${pIdx+9}, $${pIdx+10}, $${pIdx+11}, $${pIdx+12}, $${pIdx+13}, $${pIdx+14}, $${pIdx+15}, $${pIdx+16}, $${pIdx+17}, $${pIdx+18}, $${pIdx+19}, $${pIdx+20}, $${pIdx+21})`);
       params.push(
         r.cleanTitle,
         r.platform,
@@ -577,14 +581,14 @@ export async function runLeastCostRouting(): Promise<number> {
         r.popular,
         JSON.stringify(r.fallbackQueue),
         JSON.stringify(r.providerRatesObj),
-        r.description
+        r.description, r.avgTimeMinutes
       );
-      pIdx += 21;
+      pIdx += 22;
     }
 
     await db.query(
       `INSERT INTO vexo_routed_services
-       (name, platform, category, service_group_key, is_guaranteed, auto_route, active_provider_id, active_remote_service_id, base_rate_usd, rate_multiplier, rate_pkr, custom_rate_pkr, min, max, refill, cancel, enabled, popular, fallback_queue, provider_rates, description)
+       (name, platform, category, service_group_key, is_guaranteed, auto_route, active_provider_id, active_remote_service_id, base_rate_usd, rate_multiplier, rate_pkr, custom_rate_pkr, min, max, refill, cancel, enabled, popular, fallback_queue, provider_rates, description, avg_time_minutes)
        VALUES ${valClauses.join(", ")}
        ON CONFLICT (service_group_key) DO UPDATE SET
          name = EXCLUDED.name,
@@ -604,7 +608,7 @@ export async function runLeastCostRouting(): Promise<number> {
          enabled = EXCLUDED.enabled,
          fallback_queue = EXCLUDED.fallback_queue,
          provider_rates = EXCLUDED.provider_rates,
-         description = EXCLUDED.description,
+         description = EXCLUDED.description, avg_time_minutes = EXCLUDED.avg_time_minutes,
          updated_at = NOW()`,
       params
     );
