@@ -29,7 +29,7 @@ export async function GET() {
       `SELECT id, name, platform, category, service_group_key, is_guaranteed,
               auto_route, active_provider_id, active_remote_service_id,
               base_rate_usd, rate_multiplier, rate_pkr, custom_rate_pkr, min, max, refill, cancel,
-              enabled, popular, fallback_queue, provider_rates, updated_at, description
+              enabled, popular, fallback_queue, provider_rates, updated_at, description, avg_time_minutes
        FROM vexo_routed_services
        ORDER BY platform ASC, id ASC`
     );
@@ -80,7 +80,8 @@ export async function GET() {
           popular: Boolean(row.popular),
           fallback_queue: row.fallback_queue || [],
           provider_rates: row.provider_rates || {},
-          description: sanitizeServiceDescription(row.description || ""),
+          description: sanitizeServiceDescription(row.description || ""), 
+          avg_time_minutes: row.avg_time_minutes != null ? Number(row.avg_time_minutes) : null,
           desc: sanitizeServiceDescription(row.description || ""),
           updated_at: row.updated_at,
         };
