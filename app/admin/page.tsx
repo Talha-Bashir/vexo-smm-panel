@@ -95,6 +95,7 @@ function AdminModalPortal({
   );
 }
 
+function formatAvgTime(mins: any) { if (mins == null || !Number.isFinite(Number(mins))) return "—"; const m = Math.round(Number(mins)); if (m < 60) return m + " min"; const h = Math.floor(m / 60); const r = m % 60; return r ? h + "h " + r + "m" : h + "h"; } 
 function money(n: number) {
   return `₨${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
@@ -3507,7 +3508,7 @@ const ServiceMatrixRow = memo(function ServiceMatrixRow({ s, usdToPkr, savingRow
         </p>
       </td>
 
-      {/* Routing Mode */}
+      {/* Avg time */}<td className="px-4 py-3.5 align-top whitespace-nowrap text-xs text-slate-300">{formatAvgTime(s.avg_time_minutes)}</td>{/* Routing Mode */}
       <td className="px-4 py-3.5">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-2">
@@ -3918,7 +3919,7 @@ const MobileServiceCard = memo(function MobileServiceCard({
       {/* Category & Limits Subtitle */}
       <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
         <span className="truncate max-w-[200px]" title={s.category}>{s.category}</span>
-        <span className="font-mono shrink-0">Min: {Number(s.min).toLocaleString()} · Max: {Number(s.max).toLocaleString()}</span>
+        <span className="font-mono shrink-0">Min: {Number(s.min).toLocaleString()} · Max: {Number(s.max).toLocaleString()} · Avg: {formatAvgTime(s.avg_time_minutes)}</span>
       </div>
 
       {/* Price & Multiplier Editing Block */}
@@ -4120,7 +4121,8 @@ function Services({
   const [selectedPlatform, setSelectedPlatform] = useState("All");
   const [autoRouteFilter, setAutoRouteFilter] = useState("All");
   const [providerFilter, setProviderFilter] = useState("All");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All"); 
+  const [sortBy, setSortBy] = useState<"default" | "fastest">("default");
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [bulkMult, setBulkMult] = useState("1.07");
   const [bulkLoading, setBulkLoading] = useState(false);
@@ -4140,7 +4142,7 @@ function Services({
   // Reset pagination when filters change
   useEffect(() => {
     setDisplayCount(50);
-  }, [selectedPlatform, autoRouteFilter, providerFilter, statusFilter]);
+  }, [selectedPlatform, autoRouteFilter, providerFilter, statusFilter, sortBy]);
 
   const handleInlineSave = useCallback(async (updatedService: any) => {
     const sId = String(updatedService.service || updatedService.id);
@@ -4229,7 +4231,7 @@ function Services({
 
   const filtered = useMemo(() => {
     const q = debouncedSearch.toLowerCase().trim();
-    return services.filter((s) => {
+    const list = services.filter((s) => {
       if (selectedPlatform !== "All" && s.platform !== selectedPlatform) return false;
       if (autoRouteFilter === "Auto" && s.auto_route === false) return false;
       if (autoRouteFilter === "Manual" && s.auto_route !== false) return false;
@@ -4247,7 +4249,8 @@ function Services({
         String(s.service || s.id || "").includes(q)
       );
     });
-  }, [services, debouncedSearch, selectedPlatform, autoRouteFilter, providerFilter, statusFilter]);
+  if (sortBy === "fastest") { list.sort((a, b) => (a.avg_time_minutes ?? Infinity) - (b.avg_time_minutes ?? Infinity)); } return list; 
+  }, [services, debouncedSearch, selectedPlatform, autoRouteFilter, providerFilter, statusFilter, sortBy]);
 
   const handleDeleteService = useCallback(async (s: any) => {
     const sId = String(s.service || s.id);
@@ -4742,7 +4745,7 @@ function Services({
           </div>
         </div>
 
-        {/* 3. Rates Matrix: Mobile Touch Cards or Full Desktop Table */}
+        <div className="flex items-center gap-2 border-b border-white/10 bg-[#0b1418]/60 px-3 py-2 sm:px-4"><span className="text-xs font-semibold text-slate-400">Sort</span><select value={sortBy} onChange={(e) => setSortBy(e.target.value as "default" | "fastest")} className="h-9 rounded-xl border border-white/10 bg-[#0b1418] px-2.5 text-xs text-white outline-none"><option value="default">Default order</option><option value="fastest">Avg time: fastest first</option></select></div>{/* 3. Rates Matrix: Mobile Touch Cards or Full Desktop Table */}
         {viewMode === "cards" ? (
           <div className="space-y-4 p-2 sm:p-4 bg-transparent">
             {filtered.slice(0, displayCount).map((s: any) => (
@@ -4780,7 +4783,8 @@ function Services({
             <table className="min-w-[1700px] w-full text-left">
               <thead className="bg-[#0b1418] text-[11px] font-black uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-4 py-3.5">Service &amp; Platform</th>
+                  <th className="px-4 py-3.5">Service &amp; Platform</th> 
+                  <th className="px-4 py-3.5">Avg time</th>
                   <th className="px-4 py-3.5">Routing Mode</th>
                   <th className="px-4 py-3.5">Active Base ($ USD)</th>
                   {providers.map((p: any) => (<th key={p.id} className="px-4 py-3.5">{p.name} ($)</th>))}
